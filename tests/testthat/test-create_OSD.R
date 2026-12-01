@@ -38,3 +38,31 @@ test_that("validateOSD handles empty files safely", {
   expect_false(unname(res[1]))
 })
 
+test_that("validateOSD keeps following section content out of empty drainage", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "section_test.log")), add = TRUE)
+  writeLines(c(
+    "ADEN",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ADEN SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    "GEOGRAPHICAL SETTING: The series occurs on uplands.",
+    "GEOGRAPHICALLY ASSOCIATED SOILS:",
+    "DRAINAGE AND PERMEABILITY:",
+    "GEOGRAPHICALLY ASSOCIATED SOILS:",
+    "These soils are well drained.",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("section_test.log", tf)
+  expect_type(parsed, "list")
+  drainage <- parsed[["DRAINAGE AND PERMEABILITY"]][["content"]]
+  associated <- parsed[["GEOGRAPHICALLY ASSOCIATED SOILS"]][["content"]]
+
+  expect_false(grepl("well drained", drainage, ignore.case = TRUE))
+  expect_true(grepl("well drained", associated, ignore.case = TRUE))
+})
+

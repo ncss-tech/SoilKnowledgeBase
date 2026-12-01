@@ -302,15 +302,16 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
 
-        idx_next <- grep(markheaders[p + 1], raw, fixed = TRUE)
-        tag_next <- sort(as.numeric(sapply(headerpatterns[i:length(headerpatterns)], function(xx) {
-            y <- grep(xx, raw[idx_start:length(raw)], fixed = TRUE) + idx_start - 1
-            return(y[length(y)])
-          })))
-
-        idx_new <- pmin(ifelse(tag_next[1] > idx_start, tag_next[1], length(raw)),
-                        idx_next[which(idx_next > idx_start)[1]] - 1,
-                        length(raw), na.rm = TRUE)[1]
+        section_headers <- which(grepl("^[A-Z][A-Z ().'`-]*[:;]", raw) &
+                                   vapply(raw, function(line) {
+                                     any(vapply(headerpatterns, grepl, logical(1), x = line))
+                                   }, logical(1)))
+        idx_following <- section_headers[section_headers > idx_start]
+        idx_new <- if (length(idx_following) > 0) {
+          idx_following[1] - 1
+        } else {
+          length(raw)
+        }
 
         idx_stop <- ifelse(test = (i == length(headerpatterns)),
                            yes = length(raw),
