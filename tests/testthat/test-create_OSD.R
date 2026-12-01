@@ -50,9 +50,9 @@ test_that("validateOSD keeps following section content out of empty drainage", {
     "TAXONOMIC CLASS: Fine-loamy, mixed, active",
     "GEOGRAPHICAL SETTING: The series occurs on uplands.",
     "GEOGRAPHICALLY ASSOCIATED SOILS:",
+    "The well drained Bermudian soils occur nearby, are shallow to bedrock.  DRAINAGE AND PERMEABILITY:  Poorly drained.  Slow runoff and slow internal drainage.",
     "DRAINAGE AND PERMEABILITY:",
-    "GEOGRAPHICALLY ASSOCIATED SOILS:",
-    "These soils are well drained.",
+    "USE AND VEGETATION:",
     "SERIES ESTABLISHED: 1970",
     "U.S.A."
   ), tf)
@@ -63,6 +63,7 @@ test_that("validateOSD keeps following section content out of empty drainage", {
   associated <- parsed[["GEOGRAPHICALLY ASSOCIATED SOILS"]][["content"]]
 
   expect_false(grepl("well drained", drainage, ignore.case = TRUE))
+  expect_false(grepl("Poorly drained", drainage, ignore.case = TRUE))
   expect_true(grepl("well drained", associated, ignore.case = TRUE))
 })
 

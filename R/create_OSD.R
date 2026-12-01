@@ -298,6 +298,12 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- idx_start[pii]
         }
 
+        heading_start <- which(startsWith(trimws(raw), paste0(markheaders[p], ":")) |
+                                 startsWith(trimws(raw), paste0(markheaders[p], ";")))
+        if (length(heading_start) > 0) {
+          idx_start <- if (length(heading_start) > 1) heading_start[pii] else heading_start
+        }
+
         if (length(idx_start) == 0 || is.na(idx_start)) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
