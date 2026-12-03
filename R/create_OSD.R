@@ -211,12 +211,13 @@ validateOSD <- function(logfile, filepath) {
 
   # remove whole series name if used in header
   markheaders <- trimws(gsub(paste0("\\b", marker_self2, "\\b"), "", markers))
+  matchheaders <- gsub("[[:space:]]+", " ", markheaders)
 
   # all section headers begin with capitals, and contain capitals up to the colon
-  bad.idx <- grep("[a-z1-9]", markheaders)
+  bad.idx <- grep("[a-z1-9]", matchheaders)
 
   # has typical pedon
-  typ.idx <- grep("ty[pic]+(al|fying) pedon", markheaders, ignore.case = TRUE)
+  typ.idx <- grep("ty[pic]+(al|fying) pedon", matchheaders, ignore.case = TRUE)
   if (length(typ.idx) > 0) {
     if (any(typ.idx %in% bad.idx))
       bad.idx <- bad.idx[!(bad.idx %in% typ.idx)]
@@ -225,18 +226,21 @@ validateOSD <- function(logfile, filepath) {
   # TODO: abstract and generalize these into rules
 
   # these are non-canonical headers (with colons) that should be collapsed within RIC, REMARKS, etc
-  bad.idx <- unique(c(bad.idx, grep("SAR|SLOPE|NAD83|MLRA[s(:]|NSTH 17|NOTES|NOTE", markheaders)))
+  bad.idx <- unique(c(bad.idx, grep("SAR|SLOPE|NAD83|MLRA[s(:]|NSTH 17|NOTES|NOTE", matchheaders)))
 
   if (length(bad.idx) > 0) {
-    nu <- markheaders[-bad.idx]
-    tst <- unique(nu)
+    markheaders <- markheaders[-bad.idx]
+    nu <- matchheaders[-bad.idx]
+    keep <- !duplicated(nu)
+    tst <- nu[keep]
 
     if (length(tst) != length(nu)) {
       logmsg(logfile, "CHECK DUPLICATE STANDARD SECTIONS: %s [%s]", filepath,
              paste0(names(table(nu))[table(nu) > 1], collapse = ","))
     }
 
-    markheaders <- tst
+    markheaders <- markheaders[keep]
+    matchheaders <- tst
   }
 
   # dput(markheaders[markheaders != ""])
@@ -245,16 +249,16 @@ validateOSD <- function(logfile, filepath) {
 
   headerpatterns <- c("TAXONOMIC CLASS",
                       "TY[PIC]+(AL|FYING)? ?PEDON|SOIL PROFILE|Soil Profile|Ty[pic]+(al|fying)? ?[Pp]edon|REFERENCE PEDON",
-                      "TYPE LOCATION",
-                      "RANGE IN CHARACTERISTICS|RANGE OF CHARACTERISTICS|RANGE OF INDIVIDUAL HORIZONS",
-                      "COMPETING SERIES",
+                      "TYPE LOCATION|TYPE LCOATION",
+                      "RANGE IN CHARACTERISTICS|RANGE IN CHARACTERISTIC|RANGE CHARACTERISTIC|RANGE OF CHARACTERISTICS|RANGE OF INDIVIDUAL HORIZONS",
+                      "COMPETING SERIES|CPMPETING SERIES",
                       "GEOGRAPHICA?L? SETTINGS?|SETTING",
-                      "ASSOCIATED SOILS",
+                      "ASSOCIATED SOILS|GEOGRAPHICALLY ASSOCIATED",
                       "DRAINAGE AND (PERMEABILITY|SATURATED HYDRAULIC CONDUCTIVITY)|PERMEABILITY|DRAINAGE CLASS|DRAINAGE",
                       "USE AND VEGETATION|VEGETATION|USE",
                       "DISTRIBUTION AND EXTENT|DISTRIBUTION|EXTENT",
-                      "SOIL SURVEY REGIONAL OFFICE",
-                      "(SERIES )?(ESTABLISHED|PROPOSED)",
+                      "SOIL SURVEY REGIONAL OFFICE|SOIL SURVEY REGION \\(SSR\\) RESPONSIBLE",
+                      "(SERIES )?(ESTABLISHED|PROPOSED)|SOURCE OF NAME",
                       "REMARKS|DIAGNOSTIC HORIZONS AND OTHER FEATURES RECOGNIZED",
                       "ADDITIONAL DATA|TABULAR SERIES DATA")
 
@@ -274,7 +278,7 @@ validateOSD <- function(logfile, filepath) {
                              "ADDITIONAL DATA")
 
   headerorders <- sapply(1:length(headerpatterns), function(i) {
-    j <- grep(headerpatterns[i], markheaders)
+    j <- grep(headerpatterns[i], matchheaders)
     if (length(j) == 0)
       return(NA)
     return(j)
@@ -284,7 +288,7 @@ validateOSD <- function(logfile, filepath) {
 
     parts <- headerorders[[i]]
 
-    if (!all(grepl(headerpatterns[i], markheaders[parts]))) {
+    if (!all(grepl(headerpatterns[i], matchheaders[parts]))) {
       return(list(section = names(headerpatterns)[i],
                   content = NA))
     }
@@ -298,19 +302,27 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- idx_start[pii]
         }
 
+        heading_start <- which(startsWith(trimws(raw), paste0(markheaders[p], ":")) |
+                                 startsWith(trimws(raw), paste0(markheaders[p], ";")))
+        if (length(heading_start) > 0) {
+          idx_start <- if (length(heading_start) > 1) heading_start[pii] else heading_start
+        }
+
         if (length(idx_start) == 0 || is.na(idx_start)) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
 
-        idx_next <- grep(markheaders[p + 1], raw, fixed = TRUE)
-        tag_next <- sort(as.numeric(sapply(headerpatterns[i:length(headerpatterns)], function(xx) {
-            y <- grep(xx, raw[idx_start:length(raw)], fixed = TRUE) + idx_start - 1
-            return(y[length(y)])
-          })))
-
-        idx_new <- pmin(ifelse(tag_next[1] > idx_start, tag_next[1], length(raw)),
-                        idx_next[which(idx_next > idx_start)[1]] - 1,
-                        length(raw), na.rm = TRUE)[1]
+        section_headers <- which(grepl("^[A-Z][A-Z ().'`-]*[:;]", raw) &
+                                   vapply(raw, function(line) {
+                                     line <- gsub("[[:space:]]+", " ", line)
+                                     any(vapply(headerpatterns, grepl, logical(1), x = line))
+                                   }, logical(1)))
+        idx_following <- section_headers[section_headers > idx_start]
+        idx_new <- if (length(idx_following) > 0) {
+          idx_following[1] - 1
+        } else {
+          length(raw)
+        }
 
         idx_stop <- ifelse(test = (i == length(headerpatterns)),
                            yes = length(raw),
