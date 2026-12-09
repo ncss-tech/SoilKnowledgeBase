@@ -69,15 +69,19 @@ test_that("validateOSD keeps following section content out of empty drainage", {
 
 test_that("validateOSD recognizes reviewed heading aliases without rewriting labels", {
   cases <- data.frame(
-    heading = c("COMPETING   SERIES", "CPMPETING SERIES", "TYPE  LOCATION",
-                "TYPE LCOATION", "RANGE IN CHARACTERISTIC",
+    heading = c("COMPETING   SERIES", "CPMPETING SERIES", "CMPETING SERIES",
+                "TYPE  LOCATION", "TYPE LCOATION", "TYPE LOATION",
+                "RANGE IN CHARACTERISTIC",
                 "RANGE CHARACTERISTIC", "SOIL SURVEY REGION (SSR) RESPONSIBLE",
-                "GEOGRAPHICALLY ASSOCIATED", "Typifying Pedon"),
-    section = c("COMPETING SERIES", "COMPETING SERIES", "TYPE LOCATION",
-                "TYPE LOCATION", "RANGE IN CHARACTERISTICS",
+                "GEOGRAPHICALLY ASSOCIATED", "SETTING", "Typifying Pedon",
+                "SERIES ESTABLIHSED", "SERIES ESTABLISED"),
+    section = c("COMPETING SERIES", "COMPETING SERIES", "COMPETING SERIES",
+                "TYPE LOCATION", "TYPE LOCATION", "TYPE LOCATION",
+                "RANGE IN CHARACTERISTICS",
                 "RANGE IN CHARACTERISTICS", "REGIONAL OFFICE",
-                "GEOGRAPHICALLY ASSOCIATED SOILS", "TYPICAL PEDON"),
-    content = paste("alias content", seq_len(9)),
+                "GEOGRAPHICALLY ASSOCIATED SOILS", "GEOGRAPHIC SETTING",
+                "TYPICAL PEDON", "ORIGIN", "ORIGIN"),
+    content = paste("alias content", seq_len(14)),
     stringsAsFactors = FALSE
   )
 
@@ -104,6 +108,35 @@ test_that("validateOSD recognizes reviewed heading aliases without rewriting lab
     expect_true(grepl(cases$content[i], section$content, fixed = TRUE),
                 info = cases$heading[i])
   }
+})
+
+test_that("ampersand-joined headings delimit canonical sections", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "combined_heading_test.log")), add = TRUE)
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    "DRAINAGE CLASS & PERMEABILITY: Poorly drained. & PERMEABILITY: Slow.",
+    "USE & VEGETATION: Used for hay. & VEGETATION: Native grasses.",
+    "DISTRIBUTION & EXTENT: Coastal Plain. & EXTENT: Broad.",
+    "SERIES ESTABLISHED: 1970",
+    "ADDITIONAL DATA & TABULAR SERIES DATA: Lab data available.",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("combined_heading_test.log", tf)
+
+  expect_true(grepl("Poorly drained", parsed[["DRAINAGE AND PERMEABILITY"]][["content"]]))
+  expect_false(grepl("Used for hay", parsed[["DRAINAGE AND PERMEABILITY"]][["content"]]))
+  expect_true(grepl("Used for hay", parsed[["USE AND VEGETATION"]][["content"]]))
+  expect_false(grepl("Coastal Plain", parsed[["USE AND VEGETATION"]][["content"]]))
+  expect_true(grepl("Coastal Plain", parsed[["DISTRIBUTION AND EXTENT"]][["content"]]))
+  expect_false(grepl("Lab data available", parsed[["DISTRIBUTION AND EXTENT"]][["content"]]))
+  expect_true(grepl("Lab data available", parsed[["ADDITIONAL DATA"]][["content"]]))
 })
 
 test_that("SOURCE OF NAME supplements established origin content", {

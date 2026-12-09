@@ -174,9 +174,9 @@ validateOSD <- function(logfile, filepath) {
   }
 
   # TODO: abstract and generalize these into rules
-  markers <- trimws(gsub("^([A-Z`']{2}[A-Z ().`']+[A-Za-z)`']{2}) ?[:;] ?.*|(USE): .*|(TY[PIC]+AL +PEDON)[ \\-]+.*|^(Ty[pic]+(al|fying) +[Pp]edon) ?[;:\\-]+.*",
-                         "\\1\\2\\3\\4",
-                         x[(ser.idx + 1):rem.idx]))
+  markers <- trimws(sub("[:;].*$", "", x[(ser.idx + 1):rem.idx]))
+  typical.idx <- grepl("ty[pic]+(al|fying) pedon", markers, ignore.case = TRUE)
+  markers[typical.idx] <- trimws(sub("-.*$", "", markers[typical.idx]))
   marker_self1 <- trimws(unlist(strsplit(gsub("LOCATION +([A-Z .`']+) {2,}\\d?([A-Z\\+]+)", "\\1;\\2",
                                               x[loc.idx]), ";")))
   marker_self2 <- trimws(gsub("([A-Z .`']) SERIES", "\\1", x[ser.idx]))
@@ -247,20 +247,25 @@ validateOSD <- function(logfile, filepath) {
 
   # TODO: abstract and generalize these into rules
 
+  normalize_header <- function(x) {
+    x <- toupper(gsub("[^[:alnum:]]+", " ", x))
+    trimws(gsub("[[:space:]]+", " ", x))
+  }
+
   headerpatterns <- c("TAXONOMIC CLASS",
-                      "TY[PIC]+(AL|FYING)? ?PEDON|SOIL PROFILE|Soil Profile|Ty[pic]+(al|fying)? ?[Pp]edon|REFERENCE PEDON",
-                      "TYPE LOCATION|TYPE LCOATION",
-                      "RANGE IN CHARACTERISTICS|RANGE IN CHARACTERISTIC|RANGE CHARACTERISTIC|RANGE OF CHARACTERISTICS|RANGE OF INDIVIDUAL HORIZONS",
-                      "COMPETING SERIES|CPMPETING SERIES",
-                      "GEOGRAPHICA?L? SETTINGS?|SETTING",
-                      "ASSOCIATED SOILS|GEOGRAPHICALLY ASSOCIATED",
-                      "DRAINAGE AND (PERMEABILITY|SATURATED HYDRAULIC CONDUCTIVITY)|PERMEABILITY|DRAINAGE CLASS|DRAINAGE",
-                      "USE AND VEGETATION|VEGETATION|USE",
-                      "DISTRIBUTION AND EXTENT|DISTRIBUTION|EXTENT",
-                      "SOIL SURVEY REGIONAL OFFICE|SOIL SURVEY REGION \\(SSR\\) RESPONSIBLE",
-                      "(SERIES )?(ESTABLISHED|PROPOSED)|SOURCE OF NAME",
-                      "REMARKS|DIAGNOSTIC HORIZONS AND OTHER FEATURES RECOGNIZED",
-                      "ADDITIONAL DATA|TABULAR SERIES DATA")
+                      "TY[PIC]+(AL|FYING)? PEDON|SOIL PROFILE|REFERENCE PEDON",
+                      "TYPE L[OC]{1,2}A?TION",
+                      "RANGE.*CHARACTERISTIC|RANGE.*INDIVIDUAL HORIZONS",
+                      "C[OP]?M[P]?E?TING SERIES",
+                      "SETTING",
+                      "ASSOCIATED",
+                      "DRAINAGE|PERMEABILITY|HYDRAULIC",
+                      "USE|VEGETATION",
+                      "DISTRIBUTION|EXTENT",
+                      "REGIONAL.*OFFICE|REGION.*RESPONSIBLE",
+                      "ESTABLISHED|PROPOSED|SOURCE.*NAME|SERIES ESTABLI[SH]{1,2}E?D",
+                      "REMARKS|DIAGNOSTIC.*HORIZONS",
+                      "ADDITIONAL.*DATA|TABULAR.*DATA")
 
   names(headerpatterns) <- c("TAXONOMIC CLASS",
                              "TYPICAL PEDON",
@@ -277,18 +282,15 @@ validateOSD <- function(logfile, filepath) {
                              "REMARKS",
                              "ADDITIONAL DATA")
 
-  headerorders <- sapply(1:length(headerpatterns), function(i) {
-    j <- grep(headerpatterns[i], matchheaders)
-    if (length(j) == 0)
-      return(NA)
-    return(j)
+  headerorders <- lapply(seq_along(headerpatterns), function(i) {
+    grep(headerpatterns[i], vapply(matchheaders, normalize_header, character(1)))
   })
 
-  rez <- do.call('list', lapply(1:length(headerorders), function(i) {
+  rez <- do.call('list', lapply(seq_along(headerorders), function(i) {
 
     parts <- headerorders[[i]]
 
-    if (!all(grepl(headerpatterns[i], matchheaders[parts]))) {
+    if (length(parts) == 0) {
       return(list(section = names(headerpatterns)[i],
                   content = NA))
     }
@@ -312,9 +314,9 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
 
-        section_headers <- which(grepl("^[A-Z][A-Z ().'`-]*[:;]", raw) &
+        section_headers <- which(grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) &
                                    vapply(raw, function(line) {
-                                     line <- gsub("[[:space:]]+", " ", line)
+                                     line <- normalize_header(sub("[:;].*$", "", line))
                                      any(vapply(headerpatterns, grepl, logical(1), x = line))
                                    }, logical(1)))
         idx_following <- section_headers[section_headers > idx_start]
@@ -357,11 +359,6 @@ validateOSD <- function(logfile, filepath) {
         return(as.list(apply(do.call(rbind, lpartc), 2, paste, collapse = " & ")))
     }
   }))
-
-  present_idx <- apply(sapply(headerpatterns, function(y) {
-    grepl(y, sapply(rez, function(x) x$section))
-  }), 2, which)
-
 
   names(rez) <- names(headerpatterns)
   rez2 <- c(list(SERIES = marker_self2,
