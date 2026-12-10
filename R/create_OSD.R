@@ -321,6 +321,9 @@ validateOSD <- function(logfile, filepath) {
                                      line <- normalize_header(sub("[:;].*$", "", line))
                                      any(vapply(headerpatterns, grepl, logical(1), x = line))
                                    }, logical(1)))
+        section_headers <- section_headers[!grepl(
+          "^TYPICAL PEDON TAXONOMIC FEATURES\\b", raw[section_headers], ignore.case = TRUE
+        )]
         idx_following <- section_headers[section_headers > idx_start]
         idx_new <- if (length(idx_following) > 0) {
           idx_following[1] - 1
@@ -350,7 +353,13 @@ validateOSD <- function(logfile, filepath) {
           idx_stop <- idx_start
         }
 
-        return(list(section = markheaders[p],
+        section_label <- markheaders[p]
+        if (names(headerpatterns)[i] == "TYPICAL PEDON" &&
+            grepl("^TYPICAL PEDON\\b", section_label, ignore.case = TRUE)) {
+          section_label <- "TYPICAL PEDON"
+        }
+
+        return(list(section = section_label,
                     content = paste0(raw[unique(idx_start:idx_stop)], collapse = "\n")))
       })
 

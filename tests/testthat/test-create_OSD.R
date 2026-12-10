@@ -90,6 +90,31 @@ test_that("validateOSD recognizes colonless typical pedon headings", {
   expect_true(grepl("TYPICAL PEDON Alias loam", parsed[["TYPICAL PEDON"]][["content"]]))
 })
 
+test_that("all-caps typical pedon headings without colons use the canonical section", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "all_caps_pedon_test.log")), add = TRUE)
+  heading <- "TYPICAL PEDON Bagtown cobbly loam, on a west facing aspect."
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: MD",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Coarse-loamy, siliceous, semiactive",
+    heading,
+    "Oi -- 0 to 3 inches; leaf and twig matter.",
+    "TYPE LOCATION: Somewhere",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("all_caps_pedon_test.log", tf)
+
+  expect_equal(parsed[["TYPICAL PEDON"]][["section"]], "TYPICAL PEDON")
+  expect_true(grepl(heading, parsed[["TYPICAL PEDON"]][["content"]], fixed = TRUE))
+  expect_false(grepl(heading, parsed[["TAXONOMIC CLASS"]][["content"]], fixed = TRUE))
+})
+
 test_that("typical-pedon revision notes go to remarks, not horizon parsing", {
   tf <- tempfile(fileext = ".txt")
   on.exit(unlink(c(tf, "pedon_revision_test.log")), add = TRUE)
@@ -207,6 +232,35 @@ test_that("diagnostic-horizon remarks are not parsed as typical-pedon horizons",
   expect_false(grepl("DIAGNOSTIC HORIZONS", typical, fixed = TRUE))
   expect_true(grepl(diagnostic, remarks, fixed = TRUE))
   expect_equal(nrow(horizons), 1)
+})
+
+test_that("remarks retain Typical Pedon Taxonomic Features content", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "remarks_taxonomic_features_test.log")), add = TRUE)
+  remarks <- c(
+    "REMARKS:",
+    "Typical Pedon Taxonomic Features:",
+    "Fluidity--Moderately fluid or more from 14 to 200 centimeters",
+    "Taxonomic Version: Keys to Soil Taxonomy, Thirteenth Edition, 2022",
+    "Other: Named after amphibious tractors."
+  )
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    remarks,
+    "TYPE LOCATION: Somewhere",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("remarks_taxonomic_features_test.log", tf)
+
+  expect_true(all(vapply(remarks, grepl, logical(1),
+                         x = parsed[["REMARKS"]][["content"]], fixed = TRUE)))
 })
 
 test_that("validateOSD recognizes reviewed heading aliases without rewriting labels", {
