@@ -63,6 +63,7 @@ create_OSD <- function(..., download = TRUE) {
 #' @param ... Additional arguments to `curl::curl_download()`
 #' @return TRUE if successful, try-error if download or parsing fails
 #' @importFrom utils unzip
+#' @importFrom utils tail
 #' @importFrom curl curl_download
 download_OSD <- function(url = NULL, ...) {
   if (is.null(url))
