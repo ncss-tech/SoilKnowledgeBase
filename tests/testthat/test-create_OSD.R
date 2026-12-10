@@ -147,6 +147,68 @@ test_that("typical-pedon revision headings preserve the narrative", {
   expect_true(grepl(revision, remarks, fixed = TRUE))
 })
 
+test_that("NASIS data mapunit notes are assigned to remarks", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "nasis_pedon_note_test.log")), add = TRUE)
+  note <- "NASIS Data Mapunit ID 123 represents the typical pedon."
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    paste0("TYPICAL PEDON & ", note),
+    "TYPICAL PEDON: Alias loam, 1 percent slope.",
+    "A--0 to 10 cm; loam; clear boundary.",
+    paste0("REMARKS: ", note),
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("nasis_pedon_note_test.log", tf)
+  typical <- parsed[["TYPICAL PEDON"]]
+  remarks <- parsed[["REMARKS"]][["content"]]
+
+  expect_equal(typical[["section"]], "TYPICAL PEDON")
+  expect_true(grepl("Alias loam", typical[["content"]], fixed = TRUE))
+  expect_false(grepl(note, typical[["content"]], fixed = TRUE))
+  expect_equal(lengths(regmatches(remarks, gregexpr(note, remarks, fixed = TRUE))), 1L)
+})
+
+test_that("diagnostic-horizon remarks are not parsed as typical-pedon horizons", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "diagnostic_remarks_test.log")), add = TRUE)
+  diagnostic <- paste(
+    "DIAGNOSTIC HORIZONS & FEATURES recognized in the typical pedon are:",
+    "Paralithic contact - weathered bedrock at a depth of 10 inches.",
+    sep = "\n"
+  )
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: NC",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine, mixed, active",
+    "TYPICAL PEDON: Alias loam.",
+    "Cr--0 to 10 inches; hard bedrock.",
+    strsplit(diagnostic, "\n")[[1]],
+    "TYPE LOCATION: Somewhere",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("diagnostic_remarks_test.log", tf)
+  typical <- parsed[["TYPICAL PEDON"]][["content"]]
+  remarks <- parsed[["REMARKS"]][["content"]]
+  horizons <- SoilKnowledgeBase:::.extractHzData(strsplit(typical, "\n")[[1]])
+
+  expect_false(grepl("DIAGNOSTIC HORIZONS", typical, fixed = TRUE))
+  expect_true(grepl(diagnostic, remarks, fixed = TRUE))
+  expect_equal(nrow(horizons), 1)
+})
+
 test_that("validateOSD recognizes reviewed heading aliases without rewriting labels", {
   cases <- data.frame(
     heading = c("COMPETING   SERIES", "CPMPETING SERIES", "CMPETING SERIES",

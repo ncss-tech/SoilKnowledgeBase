@@ -373,15 +373,19 @@ validateOSD <- function(logfile, filepath) {
   rez2[is.na(names(rez2))] <- NULL
 
   typical <- rez2[["TYPICAL PEDON"]]
-  revision_pattern <- "(?:&[[:space:]]*|\\n[[:space:]]*)(?:[0-9]{1,2}/[0-9]{1,2}/[0-9]{2,4}[[:space:]]+[A-Z]{2,4}|[0-9]{1,2}/[0-9]{4}[[:space:]]+[A-Z]{2,4}|[A-Z]{2,4}[[:space:]]+in[[:space:]]+[0-9]{1,2}/[0-9]{4})[[:space:]]*:"
+  auxiliary_patterns <- c(
+    "(?:&[[:space:]]*|\\n[[:space:]]*)(?:[0-9]{1,2}/[0-9]{1,2}/[0-9]{2,4}[[:space:]]+[A-Z]{2,4}|[0-9]{1,2}/[0-9]{4}[[:space:]]+[A-Z]{2,4}|[A-Z]{2,4}[[:space:]]+in[[:space:]]+[0-9]{1,2}/[0-9]{4})[[:space:]]*:",
+    "(?s)(?:&[[:space:]]*|\\n[[:space:]]*)NASIS[[:space:]]+DATA[[:space:]]+MAPUNIT[[:space:]]+ID[[:space:]]+[0-9]+\\b.*$",
+    "(?s)(?:&[[:space:]]*|\\n[[:space:]]*)DIAGNOSTIC HORIZONS\\b.*$"
+  )
   revision_notes <- character()
 
-  extract_revision_note <- function(value) {
-    revision_start <- regexpr(revision_pattern, value, perl = TRUE)
-    if (revision_start[1] < 1)
+  extract_auxiliary_note <- function(value, pattern) {
+    note_start <- regexpr(pattern, value, ignore.case = TRUE, perl = TRUE)
+    if (note_start[1] < 1)
       return(NULL)
 
-    remainder <- substr(value, revision_start[1], nchar(value))
+    remainder <- substr(value, note_start[1], nchar(value))
     next_heading <- regexpr("(?:&[[:space:]]*|\\n[[:space:]]*)TYPICAL PEDON\\b",
                             remainder, perl = TRUE)
     if (next_heading[1] > 0) {
@@ -390,7 +394,7 @@ validateOSD <- function(logfile, filepath) {
       clean_content <- substr(remainder, heading_start[1], nchar(remainder))
     } else {
       note <- remainder
-      clean_content <- substr(value, 1, revision_start[1] - 1)
+      clean_content <- substr(value, 1, note_start[1] - 1)
     }
 
     note <- trimws(sub("^&[[:space:]]*", "", note))
@@ -400,13 +404,17 @@ validateOSD <- function(logfile, filepath) {
   for (field in c("section", "content")) {
     value <- typical[[field]]
     if (is.character(value) && length(value) == 1 && !is.na(value)) {
-      revision <- extract_revision_note(value)
-      if (!is.null(revision)) {
-        if (nzchar(revision$note))
-          revision_notes <- c(revision_notes, revision$note)
-        if (field == "content")
-          typical[[field]] <- revision$content
+      for (pattern in auxiliary_patterns) {
+        note <- extract_auxiliary_note(value, pattern)
+        if (!is.null(note)) {
+          if (nzchar(note$note))
+            revision_notes <- c(revision_notes, note$note)
+          if (field == "content")
+            value <- note$content
+        }
       }
+      if (field == "content")
+        typical[[field]] <- value
     }
   }
 
