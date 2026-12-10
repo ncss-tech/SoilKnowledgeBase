@@ -1,5 +1,5 @@
 test_that("the OSD v1 schema accepts its populated contract and AJV 2020-12 behavior", {
-  schema <- test_path("..", "..", "inst", "schema", "osd-v1.schema.json")
+  schema <- system.file("schema", "osd-v1.schema.json", package = "SoilKnowledgeBase")
   fixture <- test_path("fixtures", "osd-v1.json")
   payload <- jsonlite::read_json(fixture, simplifyVector = FALSE)
 
@@ -28,7 +28,7 @@ test_that("the OSD v1 schema accepts its populated contract and AJV 2020-12 beha
 })
 
 test_that("the OSD v1 schema rejects malformed core data and admits arbitrary extensions", {
-  schema <- test_path("..", "..", "inst", "schema", "osd-v1.schema.json")
+  schema <- system.file("schema", "osd-v1.schema.json", package = "SoilKnowledgeBase")
   payload <- jsonlite::read_json(test_path("fixtures", "osd-v1.json"), simplifyVector = FALSE)
   valid <- function(x) jsonvalidate::json_validate(
     jsonlite::toJSON(x, auto_unbox = TRUE, null = "null"),
