@@ -67,6 +67,86 @@ test_that("validateOSD keeps following section content out of empty drainage", {
   expect_true(grepl("well drained", associated, ignore.case = TRUE))
 })
 
+test_that("validateOSD recognizes colonless typical pedon headings", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "colonless_pedon_test.log")), add = TRUE)
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    "TYPICAL PEDON Alias loam, 1 percent slope.",
+    "A--0 to 10 cm; loam; clear boundary.",
+    "TYPE LOCATION: Somewhere",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("colonless_pedon_test.log", tf)
+
+  expect_false(grepl("TYPICAL PEDON", parsed[["TAXONOMIC CLASS"]][["content"]]))
+  expect_true(grepl("TYPICAL PEDON Alias loam", parsed[["TYPICAL PEDON"]][["content"]]))
+})
+
+test_that("typical-pedon revision notes go to remarks, not horizon parsing", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "pedon_revision_test.log")), add = TRUE)
+  revision <- "RRH in 3/2007: Typical pedon revision: A--10 to 20 cm; clay."
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    "TYPICAL PEDON: Alias loam, 1 percent slope.",
+    paste0("A--0 to 10 cm; loam; clear boundary. & ", revision),
+    "REMARKS: Diagnostic horizons recognized.",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("pedon_revision_test.log", tf)
+  typical <- parsed[["TYPICAL PEDON"]][["content"]]
+  remarks <- parsed[["REMARKS"]][["content"]]
+  horizons <- SoilKnowledgeBase:::.extractHzData(strsplit(typical, "\n")[[1]])
+
+  expect_false(grepl("RRH in 3/2007", typical, fixed = TRUE))
+  expect_true(grepl(revision, remarks, fixed = TRUE))
+  expect_equal(nrow(horizons), 1)
+})
+
+test_that("typical-pedon revision headings preserve the narrative", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "pedon_revision_heading_test.log")), add = TRUE)
+  revision <- "10/12/2006 RRH: Typical pedon revision."
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: TX",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    paste0("TYPICAL PEDON & ", revision),
+    "TYPICAL PEDON: Alias loam, 1 percent slope.",
+    "A--0 to 10 cm; loam; clear boundary.",
+    "REMARKS: Diagnostic horizons recognized.",
+    "SERIES ESTABLISHED: 1970",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("pedon_revision_heading_test.log", tf)
+  typical <- parsed[["TYPICAL PEDON"]]
+  remarks <- parsed[["REMARKS"]][["content"]]
+
+  expect_equal(typical[["section"]], "TYPICAL PEDON")
+  expect_true(grepl("Alias loam", typical[["content"]], fixed = TRUE))
+  expect_false(grepl(revision, typical[["content"]], fixed = TRUE))
+  expect_true(grepl(revision, remarks, fixed = TRUE))
+})
+
 test_that("validateOSD recognizes reviewed heading aliases without rewriting labels", {
   cases <- data.frame(
     heading = c("COMPETING   SERIES", "CPMPETING SERIES", "CMPETING SERIES",

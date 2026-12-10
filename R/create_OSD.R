@@ -314,7 +314,8 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
 
-        section_headers <- which(grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) &
+        section_headers <- which((grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) |
+                                     grepl("^TY[PIC]+(AL|FYING)? PEDON\\b", raw, ignore.case = TRUE)) &
                                    vapply(raw, function(line) {
                                      line <- normalize_header(sub("[:;].*$", "", line))
                                      any(vapply(headerpatterns, grepl, logical(1), x = line))
@@ -370,6 +371,60 @@ validateOSD <- function(logfile, filepath) {
             rez)
 
   rez2[is.na(names(rez2))] <- NULL
+
+  typical <- rez2[["TYPICAL PEDON"]]
+  revision_pattern <- "(?:&[[:space:]]*|\\n[[:space:]]*)(?:[0-9]{1,2}/[0-9]{1,2}/[0-9]{2,4}[[:space:]]+[A-Z]{2,4}|[0-9]{1,2}/[0-9]{4}[[:space:]]+[A-Z]{2,4}|[A-Z]{2,4}[[:space:]]+in[[:space:]]+[0-9]{1,2}/[0-9]{4})[[:space:]]*:"
+  revision_notes <- character()
+
+  extract_revision_note <- function(value) {
+    revision_start <- regexpr(revision_pattern, value, perl = TRUE)
+    if (revision_start[1] < 1)
+      return(NULL)
+
+    remainder <- substr(value, revision_start[1], nchar(value))
+    next_heading <- regexpr("(?:&[[:space:]]*|\\n[[:space:]]*)TYPICAL PEDON\\b",
+                            remainder, perl = TRUE)
+    if (next_heading[1] > 0) {
+      note <- substr(remainder, 1, next_heading[1] - 1)
+      heading_start <- regexpr("TYPICAL PEDON\\b", remainder, perl = TRUE)
+      clean_content <- substr(remainder, heading_start[1], nchar(remainder))
+    } else {
+      note <- remainder
+      clean_content <- substr(value, 1, revision_start[1] - 1)
+    }
+
+    note <- trimws(sub("^&[[:space:]]*", "", note))
+    list(note = note, content = trimws(clean_content))
+  }
+
+  for (field in c("section", "content")) {
+    value <- typical[[field]]
+    if (is.character(value) && length(value) == 1 && !is.na(value)) {
+      revision <- extract_revision_note(value)
+      if (!is.null(revision)) {
+        if (nzchar(revision$note))
+          revision_notes <- c(revision_notes, revision$note)
+        if (field == "content")
+          typical[[field]] <- revision$content
+      }
+    }
+  }
+
+  if (length(revision_notes) > 0) {
+    typical[["section"]] <- "TYPICAL PEDON"
+    remarks <- rez2[["REMARKS"]]
+    remarks_content <- remarks[["content"]]
+    for (note in unique(revision_notes)) {
+      if (is.na(remarks_content)) {
+        remarks_content <- note
+      } else if (!grepl(note, remarks_content, fixed = TRUE)) {
+        remarks_content <- paste(remarks_content, note, sep = "\n")
+      }
+    }
+    remarks[["content"]] <- remarks_content
+    rez2[["REMARKS"]] <- remarks
+    rez2[["TYPICAL PEDON"]] <- typical
+  }
 
   return(rez2)
 }
