@@ -21,6 +21,24 @@ test_that("osd_to_json works", {
   expect_true(all(unlist(osd_result)))
 })
 
+test_that("CIANCIO non-pedon sections are not parsed as horizons", {
+  path <- system.file("extdata/OSD/C/CIANCIO.json",
+                      package = "SoilKnowledgeBase")
+  skip_if_not(nzchar(path))
+  record <- jsonlite::fromJSON(path, simplifyVector = FALSE)
+
+  expect_false(grepl("Type Location:", record[["TYPICAL PEDON"]][["content"]],
+                     fixed = TRUE))
+  expect_true(grepl("Type Location:", record[["TYPE LOCATION"]][["content"]],
+                    fixed = TRUE))
+  expect_true(grepl("Typical Pedon Taxonomic Features:",
+                    record[["REMARKS"]][["content"]], fixed = TRUE))
+  expect_identical(
+    vapply(record[["HORIZONS"]][[1]], `[[`, character(1), "name"),
+    c("^A", "^C", "^2Bwb", "^2C")
+  )
+})
+
 test_that("validateOSD handles empty files safely", {
   tf <- tempfile(fileext = ".txt")
   on.exit(unlink(c(tf, "empty_test.log")), add = TRUE)
