@@ -63,6 +63,7 @@ create_OSD <- function(..., download = TRUE) {
 #' @param ... Additional arguments to `curl::curl_download()`
 #' @return TRUE if successful, try-error if download or parsing fails
 #' @importFrom utils unzip
+#' @importFrom utils tail
 #' @importFrom curl curl_download
 download_OSD <- function(url = NULL, ...) {
   if (is.null(url))
@@ -132,8 +133,33 @@ validateOSD <- function(logfile, filepath) {
     raw <- raw[1:(length(raw) - 1)]
   }
 
+  # CIANCIO uses these standalone title-case labels; avoid case-insensitive matching.
+  title_case_section_headers <- c(
+    "Type Location",
+    "Range in Characteristics",
+    "Competing Series",
+    "Geographic Settings",
+    "Geographically Associated Soils",
+    "Drainage and Saturated Hydraulic Conductivity",
+    "Use and Vegetation",
+    "Distribution and Extent",
+    "Soil Survey Region (SSR) Responsible",
+    "Series Proposed",
+    "Remarks"
+  )
+  is_title_case_section_header <- function(line) {
+    line <- trimws(line)
+    grepl("[:;]$", line) &&
+      sub("[:;]$", "", line) %in% title_case_section_headers
+  }
+
   # TODO: abstract and generalize these into rules
-  x <- trimws(raw[-grep("^[A-Z '`][A-Z \\.'`]{2}[A-Z `']+.*|Ty[pic]+(al|fying)? ?[Pp]edon ?[:;\\-] ?.*|[A-Z]{3,}[:].*|\\(Colors are for", raw, invert = TRUE)])
+  legacy_header <- grepl(
+    "^[A-Z '`][A-Z \\.'`]{2}[A-Z `']+.*|Ty[pic]+(al|fying)? ?[Pp]edon ?[:;\\-] ?.*|[A-Z]{3,}[:].*|\\(Colors are for",
+    raw
+  )
+  x <- trimws(raw[legacy_header |
+                    vapply(raw, is_title_case_section_header, logical(1))])
 
   if (length(x) != length(unique(x))) {
     # x is all sorts of "headers" based on what the above pattern is allowed to match
@@ -155,6 +181,7 @@ validateOSD <- function(logfile, filepath) {
 
   # allow the last section to be remarks, additional data or diagnostic horizons and other features recognized
   rem.idx <- grep("REMARKS[:]|ADDITIONAL DATA[:]|DIAGNOSTIC HORIZONS AND OTHER FEATURES RECOGNIZED[:]|TABULAR SERIES DATA[:]", x)
+  rem.idx <- sort(unique(c(rem.idx, which(trimws(x) %in% c("Remarks:", "Remarks;")))))
   rem.idx <- rem.idx[length(rem.idx)]
 
   if (length(rem.idx) == 0) {
@@ -174,9 +201,9 @@ validateOSD <- function(logfile, filepath) {
   }
 
   # TODO: abstract and generalize these into rules
-  markers <- trimws(gsub("^([A-Z`']{2}[A-Z ().`']+[A-Za-z)`']{2}) ?[:;] ?.*|(USE): .*|(TY[PIC]+AL +PEDON)[ \\-]+.*|^(Ty[pic]+(al|fying) +[Pp]edon) ?[;:\\-]+.*",
-                         "\\1\\2\\3\\4",
-                         x[(ser.idx + 1):rem.idx]))
+  markers <- trimws(sub("[:;].*$", "", x[(ser.idx + 1):rem.idx]))
+  typical.idx <- grepl("ty[pic]+(al|fying) pedon", markers, ignore.case = TRUE)
+  markers[typical.idx] <- trimws(sub("-.*$", "", markers[typical.idx]))
   marker_self1 <- trimws(unlist(strsplit(gsub("LOCATION +([A-Z .`']+) {2,}\\d?([A-Z\\+]+)", "\\1;\\2",
                                               x[loc.idx]), ";")))
   marker_self2 <- trimws(gsub("([A-Z .`']) SERIES", "\\1", x[ser.idx]))
@@ -211,12 +238,15 @@ validateOSD <- function(logfile, filepath) {
 
   # remove whole series name if used in header
   markheaders <- trimws(gsub(paste0("\\b", marker_self2, "\\b"), "", markers))
+  matchheaders <- gsub("[[:space:]]+", " ", markheaders)
 
   # all section headers begin with capitals, and contain capitals up to the colon
-  bad.idx <- grep("[a-z1-9]", markheaders)
+  bad.idx <- grep("[a-z1-9]", matchheaders)
+  title_case_idx <- which(matchheaders %in% title_case_section_headers)
+  bad.idx <- setdiff(bad.idx, title_case_idx)
 
   # has typical pedon
-  typ.idx <- grep("ty[pic]+(al|fying) pedon", markheaders, ignore.case = TRUE)
+  typ.idx <- grep("ty[pic]+(al|fying) pedon", matchheaders, ignore.case = TRUE)
   if (length(typ.idx) > 0) {
     if (any(typ.idx %in% bad.idx))
       bad.idx <- bad.idx[!(bad.idx %in% typ.idx)]
@@ -225,38 +255,46 @@ validateOSD <- function(logfile, filepath) {
   # TODO: abstract and generalize these into rules
 
   # these are non-canonical headers (with colons) that should be collapsed within RIC, REMARKS, etc
-  bad.idx <- unique(c(bad.idx, grep("SAR|SLOPE|NAD83|MLRA[s(:]|NSTH 17|NOTES|NOTE", markheaders)))
+  bad.idx <- unique(c(bad.idx, grep("SAR|SLOPE|NAD83|MLRA[s(:]|NSTH 17|NOTES|NOTE", matchheaders)))
 
   if (length(bad.idx) > 0) {
-    nu <- markheaders[-bad.idx]
-    tst <- unique(nu)
+    markheaders <- markheaders[-bad.idx]
+    nu <- matchheaders[-bad.idx]
+    keep <- !duplicated(nu)
+    tst <- nu[keep]
 
     if (length(tst) != length(nu)) {
       logmsg(logfile, "CHECK DUPLICATE STANDARD SECTIONS: %s [%s]", filepath,
              paste0(names(table(nu))[table(nu) > 1], collapse = ","))
     }
 
-    markheaders <- tst
+    markheaders <- markheaders[keep]
+    matchheaders <- tst
   }
 
   # dput(markheaders[markheaders != ""])
 
   # TODO: abstract and generalize these into rules
 
+  normalize_header <- function(x) {
+    x <- toupper(gsub("[^[:alnum:]]+", " ", x))
+    trimws(gsub("[[:space:]]+", " ", x))
+  }
+
   headerpatterns <- c("TAXONOMIC CLASS",
-                      "TY[PIC]+(AL|FYING)? ?PEDON|SOIL PROFILE|Soil Profile|Ty[pic]+(al|fying)? ?[Pp]edon|REFERENCE PEDON",
-                      "TYPE LOCATION",
-                      "RANGE IN CHARACTERISTICS|RANGE OF CHARACTERISTICS|RANGE OF INDIVIDUAL HORIZONS",
-                      "COMPETING SERIES",
-                      "GEOGRAPHICA?L? SETTINGS?|SETTING",
-                      "ASSOCIATED SOILS",
-                      "DRAINAGE AND (PERMEABILITY|SATURATED HYDRAULIC CONDUCTIVITY)|PERMEABILITY|DRAINAGE CLASS|DRAINAGE",
-                      "USE AND VEGETATION|VEGETATION|USE",
-                      "DISTRIBUTION AND EXTENT|DISTRIBUTION|EXTENT",
-                      "SOIL SURVEY REGIONAL OFFICE",
-                      "(SERIES )?(ESTABLISHED|PROPOSED)",
-                      "REMARKS|DIAGNOSTIC HORIZONS AND OTHER FEATURES RECOGNIZED",
-                      "ADDITIONAL DATA|TABULAR SERIES DATA")
+                      "TY[PIC]+(AL|FYING)? PEDON|SOIL PROFILE|REFERENCE PEDON",
+                      "TYPE L[OC]{1,2}A?TION",
+                      "RANGE.*CHARACTERISTIC|RANGE.*INDIVIDUAL HORIZONS",
+                      "C[OP]?M[P]?E?TING SERIES",
+                      "SETTING",
+                      "ASSOCIATED",
+                      "DRAINAGE|PERMEABILITY|HYDRAULIC",
+                      "USE|VEGETATION",
+                      "DISTRIBUTION|EXTENT",
+                      "REGIONAL.*OFFICE|REGION.*RESPONSIBLE",
+                      "ESTABLISHED|PROPOSED|SOURCE.*NAME|SERIES ESTABLI[SH]{1,2}E?D",
+                      "REMARKS|DIAGNOSTIC.*HORIZONS",
+                      "ADDITIONAL.*DATA|TABULAR.*DATA")
 
   names(headerpatterns) <- c("TAXONOMIC CLASS",
                              "TYPICAL PEDON",
@@ -273,18 +311,15 @@ validateOSD <- function(logfile, filepath) {
                              "REMARKS",
                              "ADDITIONAL DATA")
 
-  headerorders <- sapply(1:length(headerpatterns), function(i) {
-    j <- grep(headerpatterns[i], markheaders)
-    if (length(j) == 0)
-      return(NA)
-    return(j)
+  headerorders <- lapply(seq_along(headerpatterns), function(i) {
+    grep(headerpatterns[i], vapply(matchheaders, normalize_header, character(1)))
   })
 
-  rez <- do.call('list', lapply(1:length(headerorders), function(i) {
+  rez <- do.call('list', lapply(seq_along(headerorders), function(i) {
 
     parts <- headerorders[[i]]
 
-    if (!all(grepl(headerpatterns[i], markheaders[parts]))) {
+    if (length(parts) == 0) {
       return(list(section = names(headerpatterns)[i],
                   content = NA))
     }
@@ -298,19 +333,32 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- idx_start[pii]
         }
 
+        heading_start <- which(startsWith(trimws(raw), paste0(markheaders[p], ":")) |
+                                 startsWith(trimws(raw), paste0(markheaders[p], ";")))
+        if (length(heading_start) > 0) {
+          idx_start <- if (length(heading_start) > 1) heading_start[pii] else heading_start
+        }
+
         if (length(idx_start) == 0 || is.na(idx_start)) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
 
-        idx_next <- grep(markheaders[p + 1], raw, fixed = TRUE)
-        tag_next <- sort(as.numeric(sapply(headerpatterns[i:length(headerpatterns)], function(xx) {
-            y <- grep(xx, raw[idx_start:length(raw)], fixed = TRUE) + idx_start - 1
-            return(y[length(y)])
-          })))
-
-        idx_new <- pmin(ifelse(tag_next[1] > idx_start, tag_next[1], length(raw)),
-                        idx_next[which(idx_next > idx_start)[1]] - 1,
-                        length(raw), na.rm = TRUE)[1]
+        section_headers <- which((grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) |
+                                     grepl("^TY[PIC]+(AL|FYING)? PEDON\\b", raw, ignore.case = TRUE) |
+                                     vapply(raw, is_title_case_section_header, logical(1))) &
+                                   vapply(raw, function(line) {
+                                     line <- normalize_header(sub("[:;].*$", "", line))
+                                     any(vapply(headerpatterns, grepl, logical(1), x = line))
+                                   }, logical(1)))
+        section_headers <- section_headers[!grepl(
+          "^TYPICAL PEDON TAXONOMIC FEATURES\\b", raw[section_headers], ignore.case = TRUE
+        )]
+        idx_following <- section_headers[section_headers > idx_start]
+        idx_new <- if (length(idx_following) > 0) {
+          idx_following[1] - 1
+        } else {
+          length(raw)
+        }
 
         idx_stop <- ifelse(test = (i == length(headerpatterns)),
                            yes = length(raw),
@@ -334,7 +382,13 @@ validateOSD <- function(logfile, filepath) {
           idx_stop <- idx_start
         }
 
-        return(list(section = markheaders[p],
+        section_label <- markheaders[p]
+        if (names(headerpatterns)[i] == "TYPICAL PEDON" &&
+            grepl("^TYPICAL PEDON\\b", section_label, ignore.case = TRUE)) {
+          section_label <- "TYPICAL PEDON"
+        }
+
+        return(list(section = section_label,
                     content = paste0(raw[unique(idx_start:idx_stop)], collapse = "\n")))
       })
 
@@ -346,11 +400,6 @@ validateOSD <- function(logfile, filepath) {
     }
   }))
 
-  present_idx <- apply(sapply(headerpatterns, function(y) {
-    grepl(y, sapply(rez, function(x) x$section))
-  }), 2, which)
-
-
   names(rez) <- names(headerpatterns)
   rez2 <- c(list(SERIES = marker_self2,
                  STATUS = raw[loc.idx + 1],
@@ -361,6 +410,68 @@ validateOSD <- function(logfile, filepath) {
             rez)
 
   rez2[is.na(names(rez2))] <- NULL
+
+  typical <- rez2[["TYPICAL PEDON"]]
+  auxiliary_patterns <- c(
+    "(?:&[[:space:]]*|\\n[[:space:]]*)(?:[0-9]{1,2}/[0-9]{1,2}/[0-9]{2,4}[[:space:]]+[A-Z]{2,4}|[0-9]{1,2}/[0-9]{4}[[:space:]]+[A-Z]{2,4}|[A-Z]{2,4}[[:space:]]+in[[:space:]]+[0-9]{1,2}/[0-9]{4})[[:space:]]*:",
+    "(?s)(?:&[[:space:]]*|\\n[[:space:]]*)NASIS[[:space:]]+DATA[[:space:]]+MAPUNIT[[:space:]]+ID[[:space:]]+[0-9]+\\b.*$",
+    "(?s)(?:&[[:space:]]*|\\n[[:space:]]*)DIAGNOSTIC HORIZONS\\b.*$"
+  )
+  revision_notes <- character()
+
+  extract_auxiliary_note <- function(value, pattern) {
+    note_start <- regexpr(pattern, value, ignore.case = TRUE, perl = TRUE)
+    if (note_start[1] < 1)
+      return(NULL)
+
+    remainder <- substr(value, note_start[1], nchar(value))
+    next_heading <- regexpr("(?:&[[:space:]]*|\\n[[:space:]]*)TYPICAL PEDON\\b",
+                            remainder, perl = TRUE)
+    if (next_heading[1] > 0) {
+      note <- substr(remainder, 1, next_heading[1] - 1)
+      heading_start <- regexpr("TYPICAL PEDON\\b", remainder, perl = TRUE)
+      clean_content <- substr(remainder, heading_start[1], nchar(remainder))
+    } else {
+      note <- remainder
+      clean_content <- substr(value, 1, note_start[1] - 1)
+    }
+
+    note <- trimws(sub("^&[[:space:]]*", "", note))
+    list(note = note, content = trimws(clean_content))
+  }
+
+  for (field in c("section", "content")) {
+    value <- typical[[field]]
+    if (is.character(value) && length(value) == 1 && !is.na(value)) {
+      for (pattern in auxiliary_patterns) {
+        note <- extract_auxiliary_note(value, pattern)
+        if (!is.null(note)) {
+          if (nzchar(note$note))
+            revision_notes <- c(revision_notes, note$note)
+          if (field == "content")
+            value <- note$content
+        }
+      }
+      if (field == "content")
+        typical[[field]] <- value
+    }
+  }
+
+  if (length(revision_notes) > 0) {
+    typical[["section"]] <- "TYPICAL PEDON"
+    remarks <- rez2[["REMARKS"]]
+    remarks_content <- remarks[["content"]]
+    for (note in unique(revision_notes)) {
+      if (is.na(remarks_content)) {
+        remarks_content <- note
+      } else if (!grepl(note, remarks_content, fixed = TRUE)) {
+        remarks_content <- paste(remarks_content, note, sep = "\n")
+      }
+    }
+    remarks[["content"]] <- remarks_content
+    rez2[["REMARKS"]] <- remarks
+    rez2[["TYPICAL PEDON"]] <- typical
+  }
 
   return(rez2)
 }
