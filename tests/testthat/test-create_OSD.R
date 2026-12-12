@@ -21,22 +21,44 @@ test_that("osd_to_json works", {
   expect_true(all(unlist(osd_result)))
 })
 
-test_that("CIANCIO non-pedon sections are not parsed as horizons", {
-  path <- system.file("extdata/OSD/C/CIANCIO.json",
-                      package = "SoilKnowledgeBase")
-  skip_if_not(nzchar(path))
-  record <- jsonlite::fromJSON(path, simplifyVector = FALSE)
+test_that("exact title-case section headers split CIANCIO-style records", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "title_case_osd_test.log")), add = TRUE)
+  writeLines(c(
+    "CIANCIO",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: CO",
+    "CIANCIO SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    "Typical Pedon:",
+    "Ciancio loam in an urban park.",
+    "A--0 to 12 cm; loam; clear boundary.",
+    "The Type Location: this sentence is not a section header.",
+    "Type Location:",
+    "Denver County, CO",
+    "Range in Characteristics:",
+    "Hue--10YR",
+    "Series Proposed:",
+    "Denver County, CO 2025",
+    "Remarks:",
+    "Typical Pedon Taxonomic Features:",
+    "Ochric epipedon--0 to 12 centimeters (^A horizon)",
+    "U.S.A."
+  ), tf)
 
-  expect_false(grepl("Type Location:", record[["TYPICAL PEDON"]][["content"]],
-                     fixed = TRUE))
-  expect_true(grepl("Type Location:", record[["TYPE LOCATION"]][["content"]],
+  parsed <- validateOSD("title_case_osd_test.log", tf)
+  typical <- parsed[["TYPICAL PEDON"]][["content"]]
+  remarks <- parsed[["REMARKS"]][["content"]]
+  horizons <- SoilKnowledgeBase:::.extractHzData(strsplit(typical, "\n")[[1]])
+
+  expect_true(grepl("The Type Location: this sentence", typical, fixed = TRUE))
+  expect_true(grepl("Denver County, CO", parsed[["TYPE LOCATION"]][["content"]],
                     fixed = TRUE))
-  expect_true(grepl("Typical Pedon Taxonomic Features:",
-                    record[["REMARKS"]][["content"]], fixed = TRUE))
-  expect_identical(
-    vapply(record[["HORIZONS"]][[1]], `[[`, character(1), "name"),
-    c("^A", "^C", "^2Bwb", "^2C")
-  )
+  expect_true(grepl("Hue--10YR", parsed[["RANGE IN CHARACTERISTICS"]][["content"]],
+                    fixed = TRUE))
+  expect_true(grepl("Typical Pedon Taxonomic Features:", remarks, fixed = TRUE))
+  expect_equal(nrow(horizons), 1)
 })
 
 test_that("validateOSD handles empty files safely", {

@@ -133,8 +133,33 @@ validateOSD <- function(logfile, filepath) {
     raw <- raw[1:(length(raw) - 1)]
   }
 
+  # CIANCIO uses these standalone title-case labels; avoid case-insensitive matching.
+  title_case_section_headers <- c(
+    "Type Location",
+    "Range in Characteristics",
+    "Competing Series",
+    "Geographic Settings",
+    "Geographically Associated Soils",
+    "Drainage and Saturated Hydraulic Conductivity",
+    "Use and Vegetation",
+    "Distribution and Extent",
+    "Soil Survey Region (SSR) Responsible",
+    "Series Proposed",
+    "Remarks"
+  )
+  is_title_case_section_header <- function(line) {
+    line <- trimws(line)
+    grepl("[:;]$", line) &&
+      sub("[:;]$", "", line) %in% title_case_section_headers
+  }
+
   # TODO: abstract and generalize these into rules
-  x <- trimws(raw[-grep("^[A-Z '`][A-Z \\.'`]{2}[A-Z `']+.*|Ty[pic]+(al|fying)? ?[Pp]edon ?[:;\\-] ?.*|[A-Z]{3,}[:].*|\\(Colors are for", raw, invert = TRUE)])
+  legacy_header <- grepl(
+    "^[A-Z '`][A-Z \\.'`]{2}[A-Z `']+.*|Ty[pic]+(al|fying)? ?[Pp]edon ?[:;\\-] ?.*|[A-Z]{3,}[:].*|\\(Colors are for",
+    raw
+  )
+  x <- trimws(raw[legacy_header |
+                    vapply(raw, is_title_case_section_header, logical(1))])
 
   if (length(x) != length(unique(x))) {
     # x is all sorts of "headers" based on what the above pattern is allowed to match
@@ -156,6 +181,7 @@ validateOSD <- function(logfile, filepath) {
 
   # allow the last section to be remarks, additional data or diagnostic horizons and other features recognized
   rem.idx <- grep("REMARKS[:]|ADDITIONAL DATA[:]|DIAGNOSTIC HORIZONS AND OTHER FEATURES RECOGNIZED[:]|TABULAR SERIES DATA[:]", x)
+  rem.idx <- sort(unique(c(rem.idx, which(trimws(x) %in% c("Remarks:", "Remarks;")))))
   rem.idx <- rem.idx[length(rem.idx)]
 
   if (length(rem.idx) == 0) {
@@ -216,6 +242,8 @@ validateOSD <- function(logfile, filepath) {
 
   # all section headers begin with capitals, and contain capitals up to the colon
   bad.idx <- grep("[a-z1-9]", matchheaders)
+  title_case_idx <- which(matchheaders %in% title_case_section_headers)
+  bad.idx <- setdiff(bad.idx, title_case_idx)
 
   # has typical pedon
   typ.idx <- grep("ty[pic]+(al|fying) pedon", matchheaders, ignore.case = TRUE)
@@ -316,7 +344,8 @@ validateOSD <- function(logfile, filepath) {
         }
 
         section_headers <- which((grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) |
-                                     grepl("^TY[PIC]+(AL|FYING)? PEDON\\b", raw, ignore.case = TRUE)) &
+                                     grepl("^TY[PIC]+(AL|FYING)? PEDON\\b", raw, ignore.case = TRUE) |
+                                     vapply(raw, is_title_case_section_header, logical(1))) &
                                    vapply(raw, function(line) {
                                      line <- normalize_header(sub("[:;].*$", "", line))
                                      any(vapply(headerpatterns, grepl, logical(1), x = line))
