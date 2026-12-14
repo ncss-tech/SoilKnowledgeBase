@@ -346,6 +346,29 @@ test_that("validateOSD recognizes reviewed heading aliases without rewriting lab
   }
 })
 
+test_that("validateOSD recognizes reviewed series-establishment spelling", {
+  tf <- tempfile(fileext = ".txt")
+  on.exit(unlink(c(tf, "series_estatlished_test.log")), add = TRUE)
+  writeLines(c(
+    "ALIAS",
+    "Established Series",
+    "Rev. 1/2010",
+    "LOCATION: OK",
+    "ALIAS SERIES",
+    "TAXONOMIC CLASS: Fine-loamy, mixed, active",
+    "SERIES ESTATLISHED: Sequoyah County, Oklahoma; 1970.",
+    "REMARKS: No additional data.",
+    "U.S.A."
+  ), tf)
+
+  parsed <- validateOSD("series_estatlished_test.log", tf)
+
+  expect_true(grepl("SERIES ESTATLISHED", parsed[["ORIGIN"]][["content"]],
+                    fixed = TRUE))
+  expect_false(grepl("SERIES ESTATLISHED", parsed[["REMARKS"]][["content"]],
+                     fixed = TRUE))
+})
+
 test_that("ampersand-joined headings delimit canonical sections", {
   tf <- tempfile(fileext = ".txt")
   on.exit(unlink(c(tf, "combined_heading_test.log")), add = TRUE)

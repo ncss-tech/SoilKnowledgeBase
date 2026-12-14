@@ -176,7 +176,7 @@ validateOSD <- function(logfile, filepath) {
 
   loc.idx <- grep("^LOCATION", x)[1]
   ser.idx <- grep("SERIES$", x)[1]
-  lst.idx <- grep("SERIES ESTABLISHED[:]|SERIES PROPOSED[:]|ESTABLISHED SERIES[:]|PROPOSED SERIES[:]", x)
+  lst.idx <- grep("SERIES ESTABLISHED[:]|SERIES ESTATLISHED[:]|SERIES PROPOSED[:]|ESTABLISHED SERIES[:]|PROPOSED SERIES[:]", x)
   lst.idx <- lst.idx[length(lst.idx)]
 
   # allow the last section to be remarks, additional data or diagnostic horizons and other features recognized
@@ -292,7 +292,7 @@ validateOSD <- function(logfile, filepath) {
                       "USE|VEGETATION",
                       "DISTRIBUTION|EXTENT",
                       "REGIONAL.*OFFICE|REGION.*RESPONSIBLE",
-                      "ESTABLISHED|PROPOSED|SOURCE.*NAME|SERIES ESTABLI[SH]{1,2}E?D",
+                      "ESTABLISHED|PROPOSED|SOURCE.*NAME|SERIES ESTABLI[SH]{1,2}E?D|SERIES ESTATLISHED",
                       "REMARKS|DIAGNOSTIC.*HORIZONS",
                       "ADDITIONAL.*DATA|TABULAR.*DATA")
 
