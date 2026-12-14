@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ncss-tech.github.io/SoilKnowledgeBase/schema/osd-v1.schema.json",
+  "title": "Soil Knowledge Base OSD v1",
+  "description": "Normalized v1 target contract; current generated OSD JSON remains legacy-shaped.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "SCHEMA_VERSION", "SERIES", "STATUS", "BYREV", "REVDATE", "STATES",
+    "OVERVIEW", "TAXONOMIC CLASS", "TYPICAL PEDON", "TYPE LOCATION",
+    "RANGE IN CHARACTERISTICS", "COMPETING SERIES", "GEOGRAPHIC SETTING",
+    "GEOGRAPHICALLY ASSOCIATED SOILS", "DRAINAGE AND PERMEABILITY",
+    "USE AND VEGETATION", "DISTRIBUTION AND EXTENT", "REGIONAL OFFICE",
+    "ORIGIN", "REMARKS", "ADDITIONAL DATA", "SITE", "HORIZONS"
+  ],
+  "properties": {
+    "SCHEMA_VERSION": { "const": "1.0.0" },
+    "CORPUS_REVISION": { "type": "string" },
+    "PARSER_VERSION": { "type": "string" },
+    "SERIES": { "type": "string" },
+    "STATUS": { "type": "string" },
+    "BYREV": { "type": "string" },
+    "REVDATE": { "type": "string" },
+    "STATES": { "type": "string" },
+    "OVERVIEW": { "type": "string" },
+    "TAXONOMIC CLASS": { "$ref": "#/$defs/section" },
+    "TYPICAL PEDON": { "$ref": "#/$defs/section" },
+    "TYPE LOCATION": { "$ref": "#/$defs/section" },
+    "RANGE IN CHARACTERISTICS": { "$ref": "#/$defs/section" },
+    "COMPETING SERIES": { "$ref": "#/$defs/section" },
+    "GEOGRAPHIC SETTING": { "$ref": "#/$defs/section" },
+    "GEOGRAPHICALLY ASSOCIATED SOILS": { "$ref": "#/$defs/section" },
+    "DRAINAGE AND PERMEABILITY": { "$ref": "#/$defs/section" },
+    "USE AND VEGETATION": { "$ref": "#/$defs/section" },
+    "DISTRIBUTION AND EXTENT": { "$ref": "#/$defs/section" },
+    "REGIONAL OFFICE": { "$ref": "#/$defs/section" },
+    "ORIGIN": { "$ref": "#/$defs/section" },
+    "REMARKS": { "$ref": "#/$defs/section" },
+    "ADDITIONAL DATA": { "$ref": "#/$defs/section" },
+    "SITE": { "$ref": "#/$defs/site" },
+    "HORIZONS": {
+      "type": "array",
+      "prefixItems": [{ "$ref": "#/$defs/horizon" }],
+      "items": { "$ref": "#/$defs/horizon" }
+    },
+    "EXTENSIONS": { "type": "object", "additionalProperties": true }
+  },
+  "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["section", "content"],
+      "properties": {
+        "section": { "type": "string" },
+        "content": { "type": "string" }
+      }
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["drainage", "drainage_overview"],
+      "properties": {
+        "drainage": { "type": "string" },
+        "drainage_overview": { "type": "string" }
+      }
+    },
+    "numberOrNA": {
+      "anyOf": [
+        { "type": "number" },
+        { "const": "NA" }
+      ]
+    },
+    "horizon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name", "top", "bottom", "dry_hue", "dry_value", "dry_chroma",
+        "moist_hue", "moist_value", "moist_chroma", "texture_class",
+        "structure", "dry_rupture", "moist_rupture", "coherence",
+        "cf_class", "pH", "pH_class", "eff_class", "distinctness",
+        "topography", "narrative"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "top": { "$ref": "#/$defs/numberOrNA" },
+        "bottom": { "$ref": "#/$defs/numberOrNA" },
+        "dry_hue": { "type": "string" },
+        "dry_value": { "$ref": "#/$defs/numberOrNA" },
+        "dry_chroma": { "$ref": "#/$defs/numberOrNA" },
+        "moist_hue": { "type": "string" },
+        "moist_value": { "$ref": "#/$defs/numberOrNA" },
+        "moist_chroma": { "$ref": "#/$defs/numberOrNA" },
+        "texture_class": { "type": "string" },
+        "structure": { "type": "string" },
+        "dry_rupture": { "type": "string" },
+        "moist_rupture": { "type": "string" },
+        "coherence": { "type": "string" },
+        "cf_class": { "type": "string" },
+        "pH": { "$ref": "#/$defs/numberOrNA" },
+        "pH_class": { "type": "string" },
+        "eff_class": { "type": "string" },
+        "distinctness": { "type": "string" },
+        "topography": { "type": "string" },
+        "narrative": { "type": "string" }
+      }
+    }
+  }
+}
