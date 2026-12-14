@@ -67,23 +67,16 @@
 <div class="section level2">
 <h2 id="soil-knowledge-base">Soil Knowledge Base<a class="anchor" aria-label="anchor" href="#soil-knowledge-base"></a>
 </h2>
-<p><a href="https://github.com/brownag/SoilKnowledgeBase/actions?query=workflow%3Arefresh-extdata" class="external-link"><img src="https://github.com/brownag/SoilKnowledgeBase/workflows/refresh-extdata/badge.svg" alt="refresh inst/extdata"></a> <a href="https://github.com/brownag/SoilKnowledgeBase/actions" class="external-link"><img src="https://github.com/brownag/SoilKnowledgeBase/workflows/R-CMD-check/badge.svg" alt="R build status"></a> <a href="https://ncss-tech.github.io/SoilKnowledgeBase/" class="external-link"><img src="https://img.shields.io/badge/docs-HTML-informational" alt="html-docs"></a></p>
-<p>A soil “knowledge base” centered around the <strong>National Cooperative Soil Survey</strong> (NCSS) standards.</p>
-<p>These are standards developed and maintained by the United States Department of Agriculture Natural Resources Conservation Service (<strong>USDA-NRCS</strong>) Soil and Plant Science Division (<strong>SPSD</strong>). They are defined in the <strong>National Soil Survey Handbook</strong> (<strong>NSSH</strong>*)</p>
-<p>The contents of this repository are completely reproducible. You can build an instance of all of the external data from scratch if you install the package off GitHub and run the <code><a href="reference/refresh.html">refresh()</a></code> command.</p>
-<p>This repository is an <strong>R</strong> package that facilitates management of dependencies, continuous integration, version control of and limited programmatic access to products from official data sources.</p>
-<div class="section level3">
-<h3 id="get-started">Get started<a class="anchor" aria-label="anchor" href="#get-started"></a>
-</h3>
+<p><a href="https://github.com/ncss-tech/SoilKnowledgeBase/actions/workflows/refresh-extdata.yml" class="external-link"><img src="https://github.com/ncss-tech/SoilKnowledgeBase/actions/workflows/refresh-extdata.yml/badge.svg" alt="refresh-extdata"></a> <a href="https://github.com/ncss-tech/SoilKnowledgeBase/actions/workflows/R-CMD-check.yml" class="external-link"><img src="https://github.com/ncss-tech/SoilKnowledgeBase/actions/workflows/R-CMD-check.yml/badge.svg" alt="R-CMD-check"></a> <a href="https://ncss-tech.github.io/SoilKnowledgeBase/" class="external-link"><img src="https://img.shields.io/badge/docs-HTML-informational" alt="html-docs"></a></p>
+<p>A soil “knowledge base” centered around the <strong>National Cooperative Soil Survey</strong> (NCSS) standards. This repository is an <strong>R</strong> package that facilitates management of dependencies, continuous integration, version control of and limited programmatic access to products from official data sources. The data sources reflect standards developed and maintained by the United States Department of Agriculture Natural Resources Conservation Service (<strong>USDA-NRCS</strong>) Soil and Plant Science Division (<strong>SPSD</strong>). They are defined in the <strong>National Soil Survey Handbook</strong> (<strong>NSSH</strong>*). The contents of this repository are completely reproducible. You can build an instance of all of the external data from scratch if you install the package off GitHub and run the <code><a href="reference/refresh.html">refresh()</a></code> command. ### Get started</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># install.packages("remotes")</span></span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>remotes<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">"ncss-tech/SoilKnowledgeBase"</span>)</span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a></span>
 <span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="co"># install all remote data to inst/extdata</span></span>
 <span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>SoilKnowledgeBase<span class="sc">::</span><span class="fu">refresh</span>()</span></code></pre></div>
-<p>The repository is <em>regularly updated</em> to reflect changes that happen in a variety of official data sources.</p>
-<p>Depending on your application you may be better off simply cloning the repository and calling <code>git pull</code> on a schedule that is convenient for you.</p>
+<p>The repository is regularly updated to reflect changes that happen in a variety of official data sources.</p>
+<p>Depending on your application you may be better off cloning the repository and calling <code>git pull</code> on a schedule that is convenient for you.</p>
 <p>See the NSSH on <a href="http://directives.sc.egov.usda.gov/" class="external-link">eDirectives</a> for details on specific data sources.</p>
-</div>
 <div class="section level3">
 <h3 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
 </h3>
