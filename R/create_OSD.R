@@ -42,8 +42,10 @@ create_OSD <- function(..., download = TRUE) {
 
       })
 
-  if (inherits(attempt, 'try-error'))
+  if (inherits(attempt, 'try-error')) {
+    logmsg(logfile, "ERROR: %s", conditionMessage(attr(attempt, "condition")))
     return(FALSE)
+  }
 
   logmsg(logfile, "Done!")
   return(TRUE)
@@ -69,12 +71,66 @@ download_OSD <- function(url = NULL, ...) {
   if (is.null(url))
     url <- 'https://github.com/ncss-tech/OSDRegistry/releases/download/main/OSD-data-snapshot.zip'
   curl::curl_download(url, "OSD.zip", handle = .SKB_curl_handle(), ...)
-  unzip('OSD.zip')
+
+  snapshot_source <- .read_OSD_snapshot_source("OSD.zip")
+  github_env <- Sys.getenv("GITHUB_ENV", unset = "")
+  if (nzchar(github_env)) {
+    env_file <- file(github_env, open = "a")
+    on.exit(close(env_file), add = TRUE)
+    writeLines(paste0("OSD_SNAPSHOT_SOURCE=", snapshot_source),
+               env_file, useBytes = TRUE)
+  }
+
+  outer_entries <- utils::unzip("OSD.zip", list = TRUE)$Name
+  outer_entries <- outer_entries[outer_entries != "osd-snapshot-manifest.json"]
+  utils::unzip("OSD.zip", files = outer_entries)
   file.remove('OSD.zip')
   wkzip <- list.files(pattern = "OSD_.*zip")
   unzip(wkzip)
   file.remove(wkzip)
   return(TRUE)
+}
+
+.read_OSD_snapshot_source <- function(archive_file) {
+  entries <- utils::unzip(archive_file, list = TRUE)$Name
+  manifest_entries <- entries[basename(entries) == "osd-snapshot-manifest.json"]
+
+  if (!length(manifest_entries))
+    return("source SHA unavailable (legacy snapshot)")
+  if (length(manifest_entries) != 1L ||
+      !identical(manifest_entries, "osd-snapshot-manifest.json")) {
+    stop("OSD snapshot manifest must occur once at the outer archive root",
+         call. = FALSE)
+  }
+
+  manifest_dir <- tempfile("osd-snapshot-manifest-")
+  dir.create(manifest_dir)
+  on.exit(unlink(manifest_dir, recursive = TRUE), add = TRUE)
+  utils::unzip(archive_file, files = manifest_entries, exdir = manifest_dir)
+  manifest_file <- file.path(manifest_dir, manifest_entries)
+
+  manifest <- tryCatch(
+    jsonlite::fromJSON(manifest_file, simplifyVector = FALSE),
+    error = function(error) {
+      stop("OSD snapshot manifest is invalid JSON: ",
+           conditionMessage(error), call. = FALSE)
+    }
+  )
+
+  if (!is.list(manifest) ||
+      !identical(manifest$repository, "ncss-tech/OSDRegistry")) {
+    stop("OSD snapshot manifest has an invalid repository identity",
+         call. = FALSE)
+  }
+
+  commit_sha <- manifest$commit_sha
+  if (!is.character(commit_sha) || length(commit_sha) != 1L ||
+      is.na(commit_sha) || !grepl("^[[:xdigit:]]{40}$", commit_sha)) {
+    stop("OSD snapshot manifest must contain a full 40-character commit_sha",
+         call. = FALSE)
+  }
+
+  paste("source SHA:", commit_sha)
 }
 
 #' Validate OSD using NSSH standards

@@ -92,6 +92,11 @@ jobs:
           path: inst/extdata/**/*.log
           if-no-files-found: warn
 
+      - name: Report OSD snapshot source SHA
+        run: |
+          : "${OSD_SNAPSHOT_SOURCE:?OSD provenance status was not emitted by README render}"
+          printf '%s\n' "$OSD_SNAPSHOT_SOURCE" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Post-processing
         run: |
           Rscript misc/OSD-error-reporting/typical-pedon.R
