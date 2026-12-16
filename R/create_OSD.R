@@ -311,6 +311,17 @@ validateOSD <- function(logfile, filepath) {
                              "REMARKS",
                              "ADDITIONAL DATA")
 
+  section_headers <- which((grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) |
+                              grepl("^TY[PIC]+(AL|FYING)? PEDON\\b", raw, ignore.case = TRUE) |
+                              vapply(raw, is_title_case_section_header, logical(1))) &
+                             vapply(raw, function(line) {
+                               line <- normalize_header(sub("[:;].*$", "", line))
+                               any(vapply(headerpatterns, grepl, logical(1), x = line))
+                             }, logical(1)))
+  section_headers <- section_headers[!grepl(
+    "^TYPICAL PEDON TAXONOMIC FEATURES\\b", raw[section_headers], ignore.case = TRUE
+  )]
+
   headerorders <- lapply(seq_along(headerpatterns), function(i) {
     grep(headerpatterns[i], vapply(matchheaders, normalize_header, character(1)))
   })
@@ -343,16 +354,6 @@ validateOSD <- function(logfile, filepath) {
           idx_start <- grep(pattern = markheaders[p - 1], x = raw, fixed = TRUE)
         }
 
-        section_headers <- which((grepl("^[A-Z][A-Z0-9 ().'`&/-]*[:;]", raw) |
-                                     grepl("^TY[PIC]+(AL|FYING)? PEDON\\b", raw, ignore.case = TRUE) |
-                                     vapply(raw, is_title_case_section_header, logical(1))) &
-                                   vapply(raw, function(line) {
-                                     line <- normalize_header(sub("[:;].*$", "", line))
-                                     any(vapply(headerpatterns, grepl, logical(1), x = line))
-                                   }, logical(1)))
-        section_headers <- section_headers[!grepl(
-          "^TYPICAL PEDON TAXONOMIC FEATURES\\b", raw[section_headers], ignore.case = TRUE
-        )]
         idx_following <- section_headers[section_headers > idx_start]
         idx_new <- if (length(idx_following) > 0) {
           idx_following[1] - 1
