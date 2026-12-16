@@ -35,8 +35,17 @@ See the NSSH on [eDirectives](http://directives.sc.egov.usda.gov/) for details o
 # do a full refresh
 library(SoilKnowledgeBase)
 
-# if any of these failed to download
-stopifnot(all(unlist(refresh(keep_pdf = TRUE))))
+refresh_status <- unlist(refresh(keep_pdf = TRUE))
+if (!isTRUE(all(refresh_status))) {
+  print(refresh_status)
+  failed <- names(refresh_status)[is.na(refresh_status) | !refresh_status]
+  if (!length(failed))
+    failed <- "unknown component; see inst/extdata/refresh.log"
+  stop(
+    "Refresh failed for: ", paste(failed, collapse = ", "),
+    call. = FALSE
+  )
+}
 ``` 
 
 ### License
